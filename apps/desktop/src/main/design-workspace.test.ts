@@ -125,12 +125,22 @@ describe('bindWorkspace', () => {
     const bound = updateDesignWorkspace(db, design.id, normalized);
     await writeWorkspaceFile(workspace, 'tracked.txt', 'tracked');
     createDesignFile(db, design.id, 'tracked.txt', 'tracked');
-    const destinationBefore = await stat(path.join(workspace, 'tracked.txt'));
+    const trackedPath = path.join(workspace, 'tracked.txt');
+    const destinationBefore = await stat(trackedPath);
 
     const rebound = await bindWorkspace(db, design.id, `${workspace}${path.sep}`, true);
 
     expect(rebound).toEqual(bound);
-    expect(await stat(path.join(workspace, 'tracked.txt'))).toEqual(destinationBefore);
+    // Same-path rebind must not rewrite the tracked file. Assert on the fields that
+    // prove "not modified" — content, size, and mtime — rather than comparing the whole
+    // fs.Stats object. atime (access time) is bumped by the read inside bindWorkspace on
+    // some filesystems (relatime/strictatime), which made a full toEqual() comparison
+    // env-flaky without indicating any real modification.
+    const destinationAfter = await stat(trackedPath);
+    expect(await readFile(trackedPath, 'utf8')).toBe('tracked');
+    expect(destinationAfter.size).toBe(destinationBefore.size);
+    expect(destinationAfter.mtimeMs).toBe(destinationBefore.mtimeMs);
+    expect(destinationAfter.ino).toBe(destinationBefore.ino);
   });
 
   it('throws when another active design already owns the workspace path', async () => {
