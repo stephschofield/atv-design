@@ -93,6 +93,13 @@ interface DesignState {
   sawFsEvent: boolean;
   /** path → latest known state for that path (dedupe + newest-wins). */
   files: Map<string, PerPathState>;
+  /**
+   * Monotonic generation counter, bumped on reset(). An in-flight async
+   * reconcile captures the epoch it started under and drops its result if the
+   * design was reset (or replaced) while fetchVersions was pending — so a
+   * late-resolving DB read never emits onVersion for a navigated-away design.
+   */
+  epoch: number;
   /** Trailing-edge re-query throttle bookkeeping. */
   throttle: {
     timer: ReturnType<typeof setTimeout> | null;
@@ -104,7 +111,9 @@ interface DesignState {
 const DEFAULT_THROTTLE_MS = 250;
 
 function fileNameOf(path: string): string {
-  const parts = path.split('/');
+  // Basename for both POSIX and Windows-style separators (Electron may surface
+  // either). Split on / and \, take the last non-empty segment.
+  const parts = path.split(/[/\\]/);
   return parts[parts.length - 1] || path;
 }
 
@@ -125,6 +134,7 @@ export function createDesignStreamAdapter(
         started: false,
         sawFsEvent: false,
         files: new Map(),
+        epoch: 0,
         throttle: { timer: null, lastFlushAt: 0, dirty: false },
       };
       states.set(designId, s);
@@ -158,7 +168,12 @@ export function createDesignStreamAdapter(
   /** Reconcile against persisted DB truth and emit the authoritative list. */
   async function reconcileFromDb(s: DesignState): Promise<void> {
     if (!fetchVersions) return;
+    // Capture the epoch + identity we started under. If reset() bumps the epoch
+    // or the state is evicted while fetchVersions is pending, drop the result so
+    // a late DB read never emits onVersion for a navigated-away design (M1).
+    const startedEpoch = s.epoch;
     const rows = await fetchVersions(s.designId);
+    if (states.get(s.designId) !== s || s.epoch !== startedEpoch) return;
     const sorted = [...rows].sort((a, b) => a.modifiedAt - b.modifiedAt);
     const latest = sorted.length > 0 ? (sorted[sorted.length - 1] ?? null) : null;
     callbacks.onVersion?.({ designId: s.designId, latest, versions: sorted });
@@ -192,14 +207,17 @@ export function createDesignStreamAdapter(
     const content = typeof event.content === 'string' ? event.content : '';
     const prev = s.files.get(event.path);
     const ts = now();
-    // Newest-wins: never let an out-of-order older write clobber a newer one.
-    const modifiedAt = prev ? Math.max(prev.modifiedAt, ts) : ts;
-    // Size always reflects the payload we were just handed (latest content).
-    s.files.set(event.path, {
-      fileName: fileNameOf(event.path),
-      size: content.length,
-      modifiedAt,
-    });
+    // Newest-wins for BOTH timestamp and content: a late-delivered OLDER write
+    // to a path must not regress the size/content already recorded for a newer
+    // one. Only (re)write the path's state when this event is at least as new as
+    // what we have. modifiedAt is still advanced so ordering stays correct.
+    if (!prev || ts >= prev.modifiedAt) {
+      s.files.set(event.path, {
+        fileName: fileNameOf(event.path),
+        size: content.length,
+        modifiedAt: ts,
+      });
+    }
     emitOptimistic(s);
     scheduleReconcile(s);
   }
@@ -256,13 +274,19 @@ export function createDesignStreamAdapter(
   function reset(designId?: string): void {
     if (designId === undefined) {
       for (const s of states.values()) {
+        s.epoch += 1;
         if (s.throttle.timer) clearTimeout(s.throttle.timer);
       }
       states.clear();
       return;
     }
     const s = states.get(designId);
-    if (s?.throttle.timer) clearTimeout(s.throttle.timer);
+    if (s) {
+      // Bump the epoch so any in-flight reconcile for this design is dropped on
+      // resolve, even if the design is re-opened before the fetch settles.
+      s.epoch += 1;
+      if (s.throttle.timer) clearTimeout(s.throttle.timer);
+    }
     states.delete(designId);
   }
 

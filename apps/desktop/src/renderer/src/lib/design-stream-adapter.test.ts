@@ -233,6 +233,41 @@ describe('createDesignStreamAdapter — onVersion accumulation (plan finding A-F
     expect(last?.latest?.fileName).toBe('a.html');
   });
 
+  it('does not regress a file’s size when a stale older write for the same path arrives late', () => {
+    // Regression guard (review H1): newest-wins must protect content/size, not
+    // just modifiedAt. A late-delivered OLDER write to a path must not clobber
+    // the newer content already recorded for it.
+    const h = makeCallbacks();
+    let clock = 1000;
+    const adapter = createDesignStreamAdapter({ callbacks: h.callbacks, now: () => clock });
+
+    adapter.handleEvent(ev({ type: 'turn_start' }));
+    clock = 2000;
+    adapter.handleEvent(
+      ev({ type: 'fs_updated', path: 'index.html', content: 'NEWER-5000-bytes-of-content' }),
+    );
+    const newerSize = h.versions.at(-1)?.versions.find((v) => v.fileName === 'index.html')?.size;
+    clock = 1500; // out-of-order: an older write for the SAME path arrives after the newer one
+    adapter.handleEvent(ev({ type: 'fs_updated', path: 'index.html', content: 'old' }));
+
+    const entry = h.versions.at(-1)?.versions.find((v) => v.fileName === 'index.html');
+    // size must still reflect the newer content, not regress to the stale 'old'.
+    expect(entry?.size).toBe(newerSize);
+    expect(entry?.modifiedAt).toBe(2000);
+  });
+
+  it('derives fileName from a Windows-style backslash path', () => {
+    // Review L1: Electron may surface backslash paths; the swatch label should
+    // still be the basename, not the whole path.
+    const h = makeCallbacks();
+    const adapter = createDesignStreamAdapter({ callbacks: h.callbacks });
+
+    adapter.handleEvent(ev({ type: 'turn_start' }));
+    adapter.handleEvent(ev({ type: 'fs_updated', path: 'sub\\dir\\index.html', content: '<h1/>' }));
+
+    expect(h.versions.at(-1)?.latest?.fileName).toBe('index.html');
+  });
+
   it('resets accumulated version state between designs', () => {
     const h = makeCallbacks();
     const adapter = createDesignStreamAdapter({ callbacks: h.callbacks });
@@ -319,6 +354,48 @@ describe('createDesignStreamAdapter — throttled DB re-query (plan finding P-F5
 
     // Synchronously — before any timer — the UI already has an optimistic version.
     expect(h.versions.at(-1)?.versions.map((v) => v.fileName)).toEqual(['index.html']);
+  });
+
+  it('does not emit a stale onVersion when the design is reset before the throttled re-query resolves', async () => {
+    // Regression guard (review M1): reset() mid-throttle must cancel an in-flight
+    // DB reconcile so a late-resolving fetchVersions never pushes a version for a
+    // design the user already navigated away from.
+    const h = makeCallbacks();
+    let resolveFetch: (rows: DesignVersion[]) => void = () => {};
+    const fetchVersions = vi.fn(
+      () =>
+        new Promise<DesignVersion[]>((res) => {
+          resolveFetch = res;
+        }),
+    );
+    const adapter = createDesignStreamAdapter({
+      callbacks: h.callbacks,
+      fetchVersions,
+      throttleMs: 250,
+    });
+
+    adapter.handleEvent(ev({ type: 'turn_start' }));
+    adapter.handleEvent(ev({ type: 'fs_updated', path: 'index.html', content: 'x' }));
+    await vi.advanceTimersByTimeAsync(300); // fire the throttled reconcile (now awaiting fetch)
+    const versionsBeforeReset = h.versions.length;
+
+    adapter.reset(DESIGN); // user navigates away mid-flight
+    resolveFetch([
+      {
+        id: 'late',
+        designId: DESIGN,
+        fileName: 'index.html',
+        filePath: 'index.html',
+        fileUrl: 'file:///ws/index.html',
+        size: 1,
+        modifiedAt: 1,
+      },
+    ]);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // No new onVersion fired for the reset design after the late fetch resolved.
+    expect(h.versions.length).toBe(versionsBeforeReset);
   });
 });
 
