@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type CanvasProfile, PROFILES, profileForKind } from './viewport-profiles';
+import { PROFILES, profileForKind } from './viewport-profiles';
 
 /**
  * T2/T3 — DesignCanvas split, unit 1: the kind-aware viewport registry.
@@ -28,15 +28,16 @@ describe('viewport-profiles — registry integrity', () => {
 
   it('artboard profiles always offer a Fluid escape hatch alongside the fixed board', () => {
     // artboard() composes [board, fluid] — print/social kinds must keep Fluid so
-    // a user can break out of the fixed aspect when reviewing.
-    for (const name of ['poster', 'flyer', 'business-card', 'social-post', 'ad-banner']) {
-      const ids = PROFILES[name]?.viewports.map((v) => v.id) ?? [];
-      expect(ids, `${name} includes fluid`).toContain('fluid');
+    // a user can break out of the fixed aspect when reviewing. Reached via the
+    // public profileForKind() entry point rather than indexing PROFILES by string.
+    for (const kind of ['poster', 'flyer', 'business-card', 'social-post', 'ad-banner']) {
+      const ids = profileForKind(kind).viewports.map((v) => v.id);
+      expect(ids, `${kind} includes fluid`).toContain('fluid');
     }
   });
 
   it('web profile defaults to desktop and exposes mobile/tablet/desktop', () => {
-    const web = PROFILES.web as CanvasProfile;
+    const web = PROFILES.web;
     expect(web.defaultViewportId).toBe('desktop');
     expect(web.viewports.map((v) => v.id).sort()).toEqual(['desktop', 'mobile', 'tablet']);
   });

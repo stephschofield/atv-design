@@ -35,7 +35,7 @@ function artboard(id: string, board: Viewport): CanvasProfile {
   };
 }
 
-export const PROFILES: Record<string, CanvasProfile> = {
+export const PROFILES = {
   // Web pages: phone / tablet / desktop. Fluid intentionally removed — it
   // implied "browser window" but the canvas never sits at window width.
   web: {
@@ -188,7 +188,7 @@ export const PROFILES: Record<string, CanvasProfile> = {
     defaultViewportId: 'fluid',
     showZoom: true,
   },
-};
+} satisfies Record<string, CanvasProfile>;
 
 const ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 export { ZOOM_LEVELS };
@@ -204,50 +204,57 @@ export function profileForKind(kind: string | undefined): CanvasProfile {
     case 'pricing':
     case 'login':
     case 'hero':
-      return PROFILES.web as CanvasProfile;
+      return PROFILES.web;
     case 'pitch-deck':
     case 'sales-deck':
     case 'talk-slides':
     case 'workshop-deck':
-      return PROFILES.slides as CanvasProfile;
+      return PROFILES.slides;
     case 'poster':
+      return PROFILES.poster;
     case 'flyer':
+      return PROFILES.flyer;
     case 'invitation':
+      return PROFILES.invitation;
     case 'business-card':
+      return PROFILES['business-card'];
     case 'certificate':
-      return PROFILES[kind] as CanvasProfile;
+      return PROFILES.certificate;
     case 'social-post':
+      return PROFILES['social-post'];
     case 'social-story':
+      return PROFILES['social-story'];
     case 'cover-image':
+      return PROFILES['cover-image'];
     case 'ad-banner':
-      return PROFILES[kind] as CanvasProfile;
+      return PROFILES['ad-banner'];
     case 'email':
-      return PROFILES.email as CanvasProfile;
+      return PROFILES.email;
     case 'infographic':
-      return PROFILES.infographic as CanvasProfile;
+      return PROFILES.infographic;
     case 'report':
     case 'resume':
     case 'one-pager':
-      return PROFILES.a4Portrait as CanvasProfile;
+      return PROFILES.a4Portrait;
     case 'brochure':
-      return PROFILES.brochure as CanvasProfile;
+      return PROFILES.brochure;
     case 'chart':
-      return PROFILES.chart as CanvasProfile;
+      return PROFILES.chart;
     case 'component':
-      return PROFILES.component as CanvasProfile;
+      return PROFILES.component;
     case 'blog-post':
     case 'case-study':
-      return PROFILES.article as CanvasProfile;
+      return PROFILES.article;
     case 'design-system':
     case 'component-library':
     case 'mood-board':
     case 'style-tile':
     case 'user-flow':
     case 'sitemap':
-      return PROFILES.designRef as CanvasProfile;
+      return PROFILES.designRef;
     case 'wireframe':
-      return PROFILES.web as CanvasProfile;
+      return PROFILES.web;
     default:
-      return PROFILES.generic as CanvasProfile;
+      return PROFILES.generic;
   }
 }
