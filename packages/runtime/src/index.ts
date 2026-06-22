@@ -15,7 +15,7 @@
  * valid JSX, Babel will surface a syntax error via the iframe error overlay.
  */
 
-import { ensureEditmodeMarkers } from '@atv-design/shared';
+import { ensureEditmodeMarkers, extractRootCssVars } from '@atv-design/shared';
 
 import BABEL_STANDALONE from '../vendor/babel.standalone.js?raw';
 import DESIGN_CANVAS_JSX from '../vendor/design-canvas.jsx?raw';
@@ -24,6 +24,7 @@ import REACT_DOM_UMD from '../vendor/react-dom.umd.js?raw';
 import REACT_UMD from '../vendor/react.umd.js?raw';
 
 import { OVERLAY_SCRIPT } from './overlay';
+import { buildStaticTweaksBridge } from './static-tweaks-bridge';
 import { TWEAKS_BRIDGE_LISTENER, TWEAKS_BRIDGE_SETUP } from './tweaks-bridge';
 
 export { OVERLAY_SCRIPT, isOverlayMessage, isElementRectsMessage } from './overlay';
@@ -85,11 +86,28 @@ function overlayScriptTag(): string {
   return `${OVERLAY_MARKER}<script>${OVERLAY_SCRIPT}</script>`;
 }
 
+/**
+ * Build the trailing-injection payload for a static (script-less) HTML
+ * document: the preview overlay, plus — when the doc declares `:root` custom
+ * properties — a CSS-variable tweak bridge so the artifact is live-tweakable
+ * even without a script. Returns just the overlay when there are no vars
+ * (graceful degradation: the artifact stays previewable, only the tweak
+ * affordance drops away).
+ */
+function staticInjectionPayload(html: string): string {
+  const overlay = overlayScriptTag();
+  const vars = extractRootCssVars(html);
+  if (Object.keys(vars).length === 0) return overlay;
+  return `${overlay}${buildStaticTweaksBridge(vars)}`;
+}
+
 function injectOverlayIntoHtmlDocument(html: string): string {
+  // Idempotent: a rebuilt doc already carries the overlay (and, if it had
+  // tweakable vars, the static bridge) — return it untouched.
   if (html.includes(OVERLAY_MARKER) || html.includes("type: 'ELEMENT_SELECTED'")) {
     return html;
   }
-  const script = overlayScriptTag();
+  const script = staticInjectionPayload(html);
   if (/<\/body\s*>/i.test(html)) {
     return html.replace(/<\/body\s*>/i, `${script}</body>`);
   }
