@@ -1,1 +1,20 @@
-pnpm lint
+#!/usr/bin/env sh
+# Lint staged files before commit.
+#
+# Previously this ran `pnpm lint` (`biome check .`). That is a silent no-op in
+# any git worktree: biome resolves the VCS root to the main checkout where
+# `.claude/worktrees/` is gitignored, matches the worktree's own path, finds 0
+# files, and exits 1 ("No files were processed") — so the gate cannot pass from
+# a worktree at all. Linting the explicit staged paths is the standard
+# pre-commit pattern, is faster, and works identically in the main checkout and
+# in worktrees.
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR \
+  | grep -E '\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|json|jsonc)$' || true)
+
+if [ -z "$staged" ]; then
+  exit 0
+fi
+
+# shellcheck disable=SC2086
+echo "$staged" | xargs pnpm exec biome check
