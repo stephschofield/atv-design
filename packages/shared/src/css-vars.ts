@@ -24,12 +24,41 @@ export type RootCssVars = Record<string, string>;
 
 /**
  * Find the index just past the matching `}` for the block opened at `openIdx`
- * (which must point at `{`). Brace-depth aware. Returns -1 if unbalanced.
+ * (which must point at `{`). Brace-depth aware, and skips braces that sit
+ * inside string values (`"…}…"`, `'…}…'`) or CSS comments (`/* … }* /`) so a
+ * token like `--quote: "}"` does not prematurely close the block. Returns -1 if
+ * unbalanced.
  */
 function findBlockEnd(source: string, openIdx: number): number {
   let depth = 0;
+  let inStr: '"' | "'" | null = null;
+  let inComment = false;
   for (let i = openIdx; i < source.length; i += 1) {
     const ch = source[i];
+    if (inComment) {
+      if (ch === '*' && source[i + 1] === '/') {
+        inComment = false;
+        i += 1;
+      }
+      continue;
+    }
+    if (inStr) {
+      if (ch === '\\') {
+        i += 1; // skip escaped char
+      } else if (ch === inStr) {
+        inStr = null;
+      }
+      continue;
+    }
+    if (ch === '/' && source[i + 1] === '*') {
+      inComment = true;
+      i += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      inStr = ch;
+      continue;
+    }
     if (ch === '{') depth += 1;
     else if (ch === '}') {
       depth -= 1;
@@ -42,15 +71,23 @@ function findBlockEnd(source: string, openIdx: number): number {
 /**
  * Split a CSS declaration body into top-level `;`-separated declarations,
  * ignoring semicolons nested inside parentheses (e.g. inside `rgba(...)` or a
- * `url(...)` with a query string) so values are not split mid-function.
+ * `url(...)` with a query string) or inside string values, so values are not
+ * split mid-function or mid-string.
  */
 function splitTopLevelDeclarations(body: string): string[] {
   const out: string[] = [];
   let depth = 0;
+  let inStr: '"' | "'" | null = null;
   let start = 0;
   for (let i = 0; i < body.length; i += 1) {
     const ch = body[i];
-    if (ch === '(') depth += 1;
+    if (inStr) {
+      if (ch === '\\') i += 1;
+      else if (ch === inStr) inStr = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") inStr = ch;
+    else if (ch === '(') depth += 1;
     else if (ch === ')') depth = Math.max(0, depth - 1);
     else if (ch === ';' && depth === 0) {
       out.push(body.slice(start, i));
@@ -80,6 +117,39 @@ function parseRootBody(body: string, into: RootCssVars): void {
 }
 
 /**
+ * True when `idx` falls inside a CSS string (`"…"`/`'…'`) or comment (`/* … *\/`)
+ * given a linear scan from the start of `source`. Used to reject a `:root`
+ * substring that lives inside another rule's string value (e.g.
+ * `content: ":root{…}"`) rather than being a real selector.
+ */
+function isInsideStringOrComment(source: string, idx: number): boolean {
+  let inStr: '"' | "'" | null = null;
+  let inComment = false;
+  for (let i = 0; i < idx && i < source.length; i += 1) {
+    const ch = source[i];
+    if (inComment) {
+      if (ch === '*' && source[i + 1] === '/') {
+        inComment = false;
+        i += 1;
+      }
+      continue;
+    }
+    if (inStr) {
+      if (ch === '\\') i += 1;
+      else if (ch === inStr) inStr = null;
+      continue;
+    }
+    if (ch === '/' && source[i + 1] === '*') {
+      inComment = true;
+      i += 1;
+    } else if (ch === '"' || ch === "'") {
+      inStr = ch;
+    }
+  }
+  return inStr !== null || inComment;
+}
+
+/**
  * Extract all `:root`-declared custom properties from `source` (raw CSS or an
  * HTML document with inline `<style>`). Later declarations win on conflict,
  * matching the CSS cascade for same-specificity `:root` rules. Returns an empty
@@ -92,6 +162,12 @@ export function extractRootCssVars(source: string): RootCssVars {
   const rootRe = /:root\b[^{]*\{/g;
   let match: RegExpExecArray | null = rootRe.exec(source);
   while (match !== null) {
+    // Reject a `:root` that lives inside a string value or comment of another
+    // rule — it is text, not a selector.
+    if (isInsideStringOrComment(source, match.index)) {
+      match = rootRe.exec(source);
+      continue;
+    }
     const braceIdx = match.index + match[0].length - 1;
     const endIdx = findBlockEnd(source, braceIdx);
     if (endIdx > braceIdx) {

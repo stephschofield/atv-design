@@ -41,4 +41,26 @@ describe('buildStaticTweaksBridge', () => {
     expect(out).toContain('<\\/script>'); // the smuggled tags were escaped
     expect(out.trimEnd().endsWith('</script>')).toBe(true);
   });
+
+  it('neutralizes spec-legal script-end variants (space / slash / tab / mixed case)', () => {
+    // Per the HTML spec a <script> element's raw text ends at `</script`
+    // followed by whitespace, `/`, or `>` — NOT only the literal `</script>`.
+    // Every one of these would otherwise break out of our injected element.
+    const vectors = [
+      '</script ',
+      '</script\t',
+      '</script\n',
+      '</script/',
+      '</SCRIPT>',
+      '</ScRiPt >',
+      '</script\f',
+      '</script\r',
+    ];
+    for (const v of vectors) {
+      const out = buildStaticTweaksBridge({ '--x': `val${v}<img onerror=alert(1)>` });
+      // Strip our own trailing closer; nothing that can end a <script> may remain.
+      const body = out.replace(/<\/script>$/, '');
+      expect(body).not.toMatch(/<\/script[\s/>]/i);
+    }
+  });
 });

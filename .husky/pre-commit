@@ -7,14 +7,23 @@
 # files, and exits 1 ("No files were processed") — so the gate cannot pass from
 # a worktree at all. Linting the explicit staged paths is the standard
 # pre-commit pattern, is faster, and works identically in the main checkout and
-# in worktrees.
+# in worktrees. CI still runs the full-tree `pnpm lint` (.github/workflows/ci.yml),
+# so whole-repo coverage is preserved there.
+#
+# Implementation notes (each guards a real footgun found in review):
+#  - Do NOT pre-filter extensions with `grep`. `grep -z` is non-portable: on
+#    hosts where `grep` is ugrep, `-z` means "search compressed files", not
+#    "NUL-delimited", and silently matches nothing — so the hook would lint
+#    nothing and pass everything. Instead, hand ALL staged paths to biome and
+#    let it decide what it lints (`--files-ignore-unknown=true` skips files of
+#    types biome doesn't handle; this also covers CSS, which biome DOES lint).
+#  - NUL-delimited end to end (`git -z` | `xargs -0`). The path list is never
+#    captured into a shell variable — command substitution strips NUL bytes and
+#    would concatenate paths like `a.tsb.ts`, linting nothing.
+#  - `--no-run-if-empty` so biome is not invoked when nothing is staged.
+#  - `--no-errors-on-unmatched` so a commit whose staged files are all
+#    biome-ignored (vendored/dist paths) does not fail with "No files processed".
 
-staged=$(git diff --cached --name-only --diff-filter=ACMR \
-  | grep -E '\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|json|jsonc)$' || true)
-
-if [ -z "$staged" ]; then
-  exit 0
-fi
-
-# shellcheck disable=SC2086
-echo "$staged" | xargs pnpm exec biome check
+git diff --cached --name-only --diff-filter=ACMR -z \
+  | xargs -0 --no-run-if-empty pnpm exec biome check \
+      --files-ignore-unknown=true --no-errors-on-unmatched

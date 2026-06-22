@@ -37,10 +37,12 @@ const JSX_TEMPLATE_END = '<!-- AGENT_BODY_END -->';
 const OVERLAY_MARKER = '<!-- CODESIGN_OVERLAY_SCRIPT -->';
 
 function escapeForScriptLiteral(jsx: string): string {
-  // JSON.stringify handles quotes/newlines; the </script> escape prevents the
-  // outer <script> from being closed early if the agent's source happens to
-  // contain that literal string.
-  return JSON.stringify(jsx).replace(/<\/script>/g, '<\\/script>');
+  // JSON.stringify handles quotes/newlines; the `</script` escape prevents the
+  // outer <script> from being closed early. Per the HTML spec a script element
+  // ends at `</script` followed by whitespace, `/`, or `>` (case-insensitive),
+  // so we escape the `<` of ANY `</script` occurrence — not just `</script>` —
+  // otherwise `</script <img onerror=…>` would break out of the element.
+  return JSON.stringify(jsx).replace(/<(\/script)/gi, '<\\$1');
 }
 
 function wrapJsxAsSrcdoc(jsx: string): string {

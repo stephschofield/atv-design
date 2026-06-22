@@ -113,6 +113,30 @@ ReactDOM.createRoot(document.getElementById("root")).render(<App/>);`;
     expect(out).toContain('AGENT_BODY_BEGIN');
   });
 
+  it('escapes spec-legal </script variants in the embedded originalScript string literal', () => {
+    // The agent source is JSON-embedded as a STRING into the
+    // `window.__codesign_tweaks__.originalScript="…"` assignment. That literal is
+    // data (the tweaks bridge re-compiles it later), so a `</script `/`</script/`/
+    // mixed-case closer inside it must be escaped or it breaks out of that
+    // wrapper <script>. (The agent's own executable JSX in the AGENT_BODY babel
+    // block is a separate, intentionally-verbatim concern.)
+    const malicious = `const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{"x":"</script <img onerror=alert(1)>"}/*EDITMODE-END*/;
+ReactDOM.createRoot(document.getElementById('root')).render(<div/>);`;
+    const out = buildSrcdoc(malicious);
+    const line = out.split('\n').find((l) => l.includes('originalScript=')) ?? '';
+    // Isolate just the embedded string VALUE (between originalScript=" and the
+    // closing ";} ), so the wrapper's own legitimate trailing </script> is not
+    // counted.
+    const value = line.slice(
+      line.indexOf('originalScript="') + 'originalScript="'.length,
+      line.lastIndexOf('";}'),
+    );
+    expect(value.length).toBeGreaterThan(0);
+    // The script-closer inside the embedded literal must be neutralized.
+    expect(value).not.toMatch(/<\/script[\s/>]/i);
+    expect(value).toContain('<\\/script');
+  });
+
   it('extractAndUpgradeArtifact wraps JSX payloads', () => {
     const wrapped = extractAndUpgradeArtifact(jsxArtifact);
     expect(wrapped).toContain('AGENT_BODY_BEGIN');

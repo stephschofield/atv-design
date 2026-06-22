@@ -30,10 +30,13 @@ export const STATIC_TWEAKS_MARKER = 'CODESIGN_STATIC_TWEAKS';
  */
 export function buildStaticTweaksBridge(defaults: Record<string, string>): string {
   // JSON.stringify yields a safe JS object literal (quotes/backslashes escaped),
-  // but it does NOT neutralize a literal `</script>` inside a value — that would
-  // close our injected <script> early and let agent CSS smuggle markup into the
-  // sandbox. Escape the closing-tag sequence the same way wrapJsxAsSrcdoc does.
-  const defaultsLiteral = JSON.stringify(defaults).replace(/<\/script>/gi, '<\\/script>');
+  // but it does NOT neutralize a script-closing sequence inside a value. Per the
+  // HTML spec a <script> element's text ends at `</script` followed by
+  // whitespace, `/`, or `>` (case-insensitive) — so `</script >`, `</script/`,
+  // `</script\t…` ALL break out, not just the literal `</script>`. Escape the
+  // `<` of ANY `</script` occurrence so the agent's :root values can never close
+  // our injected element and smuggle markup into the sandbox.
+  const defaultsLiteral = JSON.stringify(defaults).replace(/<(\/script)/gi, '<\\$1');
   return `<script>/* ${STATIC_TWEAKS_MARKER} */(function(){
   'use strict';
   var root = document.documentElement;

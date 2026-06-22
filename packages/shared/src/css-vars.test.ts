@@ -68,4 +68,33 @@ describe('extractRootCssVars', () => {
     // Truncated/malformed input must never crash the preview pipeline.
     expect(() => extractRootCssVars(':root { --a: 1; --b: 2')).not.toThrow();
   });
+
+  it('does not let a brace inside a string value close the block early', () => {
+    // `--quote: "}"` must NOT terminate the :root block at the inner brace.
+    const css = ':root { --quote: "}"; --b: 2; }';
+    expect(extractRootCssVars(css)).toEqual({ '--quote': '"}"', '--b': '2' });
+  });
+
+  it('does not split a declaration on a semicolon inside a string value', () => {
+    const css = `:root { --sep: "a;b"; --b: 2; }`;
+    expect(extractRootCssVars(css)).toEqual({ '--sep': '"a;b"', '--b': '2' });
+  });
+
+  it("ignores a :root that appears inside another rule's string value", () => {
+    // `content: ":root{--evil:1}"` is text, not a selector — must not extract.
+    const css = `body::after { content: ":root { --evil: 1 }"; } :root { --real: 2; }`;
+    expect(extractRootCssVars(css)).toEqual({ '--real': '2' });
+  });
+
+  it('ignores a :root inside a CSS comment', () => {
+    const css = '/* :root { --commented: 1 } */ :root { --real: 2; }';
+    expect(extractRootCssVars(css)).toEqual({ '--real': '2' });
+  });
+
+  it('runs in well under a second on large pathological input (no ReDoS)', () => {
+    const evil = `:root ${'a'.repeat(100_000)} { --a: 1; }`;
+    const t0 = performance.now();
+    extractRootCssVars(evil);
+    expect(performance.now() - t0).toBeLessThan(500);
+  });
 });
