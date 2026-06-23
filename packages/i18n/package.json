@@ -23,8 +23,8 @@
   },
   "devDependencies": {
     "@atv-design/shared": "workspace:*",
-    "@types/react": "^19.0.0",
-    "react": "^19.0.0",
+    "@types/react": "^19.2.17",
+    "react": "^19.2.7",
     "typescript": "^5.7.2",
     "vitest": "^4.1.9"
   }
