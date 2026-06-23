@@ -8,7 +8,7 @@ overrides:
   '@xmldom/xmldom': ^0.9.10
   ip-address: ^10.2.0
   vite: ^6.4.2
-  playwright-core: 1.52.0
+  playwright-core: 1.61.0
 
 importers:
 
@@ -151,8 +151,8 @@ importers:
         specifier: 1.61.0
         version: 1.61.0
       playwright-core:
-        specifier: 1.52.0
-        version: 1.52.0
+        specifier: 1.61.0
+        version: 1.61.0
       react-markdown:
         specifier: ^10.1.0
         version: 10.1.0(@types/react@19.2.14)(react@19.2.5)
@@ -3973,8 +3973,8 @@ packages:
     resolution: {integrity: sha512-uB80kBFb/tfd68bVleG9T5GGsGPjJrLAUpR5PZIrhBnIaRTQRjqdJSsIKkOP6OAIFbj7GOrcudc5pNjZ+geV2g==}
     engines: {node: '>=6'}
 
-  playwright-core@1.52.0:
-    resolution: {integrity: sha512-l2osTgLXSMeuLZOML9qYODUQoPPnUsKsb5/P6LJ2e6uPKXUdPK5WYhN4z03G+YNbWmGDY4YENauNu4ZKczreHg==}
+  playwright-core@1.61.0:
+    resolution: {integrity: sha512-caX7TrY3Ml6egyDX0WUcTHDxodl/b51y5wJOdCEA36QviK/s2g081hvmGs8eaE3DWb6NYZQ6BjO/QkNRPenoPA==}
     engines: {node: '>=18'}
     hasBin: true
 
@@ -9258,11 +9258,11 @@ snapshots:
 
   pify@4.0.1: {}
 
-  playwright-core@1.52.0: {}
+  playwright-core@1.61.0: {}
 
   playwright@1.61.0:
     dependencies:
-      playwright-core: 1.52.0
+      playwright-core: 1.61.0
     optionalDependencies:
       fsevents: 2.3.2
 
