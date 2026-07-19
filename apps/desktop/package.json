@@ -55,7 +55,7 @@
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
-    "autoprefixer": "^10.4.20",
+    "autoprefixer": "^10.5.4",
     "electron": "^39.8.10",
     "electron-builder": "^26.15.3",
     "electron-builder-squirrel-windows": "26.15.3",
